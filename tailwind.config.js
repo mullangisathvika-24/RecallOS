@@ -1,0 +1,92 @@
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  theme: {
+    extend: {
+      fontFamily: {
+        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        display: ['Fraunces', 'Georgia', 'serif'],
+      },
+      colors: {
+        paper: '#F6F4EF',
+        ink: {
+          950: '#171614',
+          900: '#1F1E1B',
+          800: '#2E2C28',
+          700: '#44413B',
+          600: '#5E5A52',
+          500: '#77736A',
+          400: '#97938A',
+          300: '#C4C0B6',
+          200: '#DEDAD0',
+          100: '#ECE9E1',
+          50: '#F6F4EF',
+        },
+        brand: {
+          50: '#EEF6F4',
+          100: '#D5EAE5',
+          200: '#A9D4CA',
+          300: '#77B7A8',
+          400: '#4A9686',
+          500: '#2F7A6B',
+          600: '#1F6459',
+          700: '#1A524A',
+          800: '#17413C',
+          900: '#132F2C',
+        },
+        sand: {
+          50: '#FBF7EE',
+          100: '#F4EBD6',
+          200: '#E8D4A6',
+          300: '#D9B878',
+          400: '#C99E55',
+          500: '#B0823C',
+          600: '#8F6830',
+          700: '#6E4F25',
+        },
+        clay: {
+          50: '#FCF3F0',
+          100: '#F7E1DA',
+          200: '#EFC2B3',
+          300: '#E39C84',
+          400: '#D27A5D',
+          500: '#B5563B',
+          600: '#944330',
+          700: '#70331F',
+        },
+        slate: {
+          50: '#F1F4F8',
+          100: '#DFE6EF',
+          500: '#4A6585',
+          600: '#3D5573',
+          700: '#34496A',
+        },
+        olive: {
+          50: '#F4F6EA',
+          100: '#E4EACB',
+          500: '#66783A',
+          700: '#4B5A2A',
+        },
+        rose: {
+          50: '#FBF1F4',
+          100: '#F3DCE4',
+          500: '#A34E6C',
+          700: '#7E3A52',
+        },
+        success: { 50: '#EDF7F1', 500: '#2E7D57', 700: '#1F5C3E' },
+        warning: { 50: '#FDF6E7', 500: '#B7791F', 700: '#8A5A14' },
+        danger: { 50: '#FDF1F0', 500: '#B42318', 700: '#912018' },
+      },
+      keyframes: {
+        'fade-up': {
+          '0%': { opacity: '0', transform: 'translateY(6px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+      },
+      animation: {
+        'fade-up': 'fade-up 300ms ease-out both',
+      },
+    },
+  },
+  plugins: [],
+};
