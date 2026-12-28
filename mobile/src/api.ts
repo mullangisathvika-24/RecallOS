@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 export type MemorySource = 'note' | 'link' | 'voice' | 'file';
 export type SearchMode = 'hybrid' | 'semantic' | 'lexical';
 
@@ -62,6 +64,38 @@ export interface PackedContext {
 export interface MemorySearchResponse {
   results: MemorySearchResult[];
   packed_context?: PackedContext | null;
+}
+
+export interface MemoryAskResponse {
+  answer: string;
+  sources: MemorySearchResult[];
+}
+
+export interface MemoryTranscribeResponse {
+  text: string;
+}
+
+export interface MemoryExportResponse {
+  exported_at: string;
+  count: number;
+  items: MemoryItem[];
+}
+
+export interface HabitDto {
+  id: string;
+  title: string;
+  streak: number;
+  last_completed_date: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LessonDto {
+  id: string;
+  title: string;
+  completed_dates: string[];
+  created_at: string;
+  updated_at: string;
 }
 
 export interface SyncChangesResponse {
@@ -178,9 +212,98 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  askMemories: (payload: {
+    query: string;
+    mode?: SearchMode;
+    source?: MemorySource;
+    tags?: string[];
+    limit?: number;
+  }) =>
+    request<MemoryAskResponse>('/memories/ask', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  transcribeAudio: async (
+    uri: string,
+    mimeType: string,
+    filename: string
+  ): Promise<MemoryTranscribeResponse> => {
+    if (!API_BASE_URL) {
+      throw new ApiError(0, 'Missing EXPO_PUBLIC_API_URL in mobile/.env');
+    }
+
+    const formData = new FormData();
+    if (Platform.OS === 'web') {
+      const fileRes = await fetch(uri);
+      const blob = await fileRes.blob();
+      formData.append('file', blob, filename);
+    } else {
+      formData.append('file', {
+        uri,
+        type: mimeType,
+        name: filename,
+      } as unknown as Blob);
+    }
+
+    const headers: Record<string, string> = {};
+    if (API_KEY) headers['X-API-Key'] = API_KEY;
+    if (OWNER_ID) headers['X-Owner-Id'] = OWNER_ID;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
+
+    let res: Response;
+    try {
+      res = await fetch(`${API_BASE_URL}/memories/transcribe`, {
+        method: 'POST',
+        headers,
+        body: formData,
+        signal: controller.signal,
+      });
+    } catch (err) {
+      clearTimeout(timeoutId);
+      throw new ApiError(0, err instanceof Error ? err.message : 'Network unreachable');
+    }
+    clearTimeout(timeoutId);
+
+    if (!res.ok) {
+      const retryAfter = res.headers.get('Retry-After') ?? undefined;
+      if (res.status === 401) throw new ApiError(401, 'Check X-API-Key and X-Owner-Id.', retryAfter);
+      if (res.status === 413) throw new ApiError(413, 'Audio recording is too large.', retryAfter);
+      if (res.status === 422) throw new ApiError(422, 'Unsupported or empty audio recording.', retryAfter);
+      if (res.status === 429) {
+        throw new ApiError(
+          429,
+          retryAfter ? `Rate limited. Retry after ${retryAfter}s.` : 'Rate limited. Please wait.',
+          retryAfter
+        );
+      }
+      throw new ApiError(res.status, `Transcription failed (${res.status}).`, retryAfter);
+    }
+
+    return (await res.json()) as MemoryTranscribeResponse;
+  },
   syncChanges: (since?: string) =>
     request<SyncChangesResponse>(
       since ? `/sync/changes?since=${encodeURIComponent(since)}` : '/sync/changes'
     ),
   drainEmbeddings: () => request<EmbeddingDrainResponse>('/sync/embeddings/drain', { method: 'POST' }),
+  exportMemories: (format: 'json' | 'markdown' = 'json') =>
+    request<MemoryExportResponse>(`/memories/export?format=${format}`),
+  listHabits: () => request<HabitDto[]>('/habits'),
+  createHabit: (title: string) =>
+    request<HabitDto>('/habits', { method: 'POST', body: JSON.stringify({ title }) }),
+  toggleHabit: (id: string, localDate: string) =>
+    request<HabitDto>(`/habits/${encodeURIComponent(id)}/toggle`, {
+      method: 'POST',
+      body: JSON.stringify({ local_date: localDate }),
+    }),
+  listLessons: () => request<LessonDto[]>('/lessons'),
+  createLesson: (title: string) =>
+    request<LessonDto>('/lessons', { method: 'POST', body: JSON.stringify({ title }) }),
+  toggleLesson: (id: string, localDate: string) =>
+    request<LessonDto>(`/lessons/${encodeURIComponent(id)}/toggle`, {
+      method: 'POST',
+      body: JSON.stringify({ local_date: localDate }),
+    }),
 };

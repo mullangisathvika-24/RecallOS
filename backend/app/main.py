@@ -6,7 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .api import memories_router, sync_router
+from .api import memories_router, sync_router, trackers_router
 from .db import get_db
 
 OPENAPI_TAGS = [
@@ -70,6 +70,7 @@ async def sqlalchemy_exception_handler(_: Request, __: SQLAlchemyError) -> JSONR
 
 app.include_router(memories_router)
 app.include_router(sync_router)
+app.include_router(trackers_router)
 
 
 @app.get("/health")

@@ -3,6 +3,8 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import {
   api,
   ApiError,
+  HabitDto,
+  LessonDto,
   MemoryCreatePayload,
   MemoryItem,
   MemoryUpdatePayload,
@@ -29,13 +31,60 @@ export interface LessonActivity {
   streak: number;
 }
 
+export interface PendingCapture {
+  id: string;
+  payload: MemoryCreatePayload;
+  createdAt: string;
+  lastError: string;
+}
+
 const STORAGE_KEYS = {
   user: 'recallos_user',
   memories: 'recallos_cached_memories',
   habits: 'recallos_habits',
   lessons: 'recallos_lessons',
   starred: 'recallos_starred_ids',
+  pendingCaptures: 'recallos_pending_captures',
 } as const;
+
+export function formatLocalDate(date: Date = new Date()): string {
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+export function getCurrentWeekDates(reference: Date = new Date()): string[] {
+  const mondayOffset = (reference.getDay() + 6) % 7;
+  const monday = new Date(reference);
+  monday.setHours(0, 0, 0, 0);
+  monday.setDate(reference.getDate() - mondayOffset);
+  return Array.from({ length: 7 }, (_, idx) => {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + idx);
+    return formatLocalDate(d);
+  });
+}
+
+function mapHabitDto(dto: HabitDto, todayStr: string): HabitItem {
+  return {
+    id: dto.id,
+    title: dto.title,
+    completedToday: dto.last_completed_date === todayStr,
+    streak: dto.streak,
+  };
+}
+
+function mapLessonDto(dto: LessonDto, weekDates: string[]): LessonActivity {
+  const dateSet = new Set(dto.completed_dates);
+  const days = weekDates.map((d) => dateSet.has(d));
+  return {
+    id: dto.id,
+    title: dto.title,
+    days,
+    streak: days.filter(Boolean).length,
+  };
+}
 
 const DEFAULT_HABITS: HabitItem[] = [
   { id: 'hab_1', title: 'Morning reading notes', completedToday: true, streak: 14 },
@@ -70,6 +119,7 @@ interface AppContextValue {
   memoriesLoading: boolean;
   memoriesError: string | null;
   starredIds: string[];
+  pendingCaptures: PendingCapture[];
   habits: HabitItem[];
   lessons: LessonActivity[];
   signIn: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
@@ -77,6 +127,9 @@ interface AppContextValue {
   signOut: () => Promise<void>;
   refreshMemories: () => Promise<boolean>;
   addMemory: (payload: MemoryCreatePayload) => Promise<MemoryItem>;
+  queuePendingCapture: (payload: MemoryCreatePayload, lastError: string) => void;
+  retryPendingCaptures: () => Promise<number>;
+  discardPendingCapture: (id: string) => void;
   editMemory: (id: string, payload: MemoryUpdatePayload) => Promise<MemoryItem>;
   removeMemory: (id: string) => Promise<void>;
   toggleStar: (id: string) => void;
@@ -97,18 +150,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [memoriesLoading, setMemoriesLoading] = useState(false);
   const [memoriesError, setMemoriesError] = useState<string | null>(null);
   const [starredIds, setStarredIds] = useState<string[]>([]);
+  const [pendingCaptures, setPendingCaptures] = useState<PendingCapture[]>([]);
   const [habits, setHabits] = useState<HabitItem[]>(DEFAULT_HABITS);
   const [lessons, setLessons] = useState<LessonActivity[]>(DEFAULT_LESSONS);
 
   useEffect(() => {
     let active = true;
     (async () => {
-      const [rawUser, rawMemories, rawHabits, rawLessons, rawStarred] = await Promise.all([
+      const [rawUser, rawMemories, rawHabits, rawLessons, rawStarred, rawPending] = await Promise.all([
         getStoredValue(STORAGE_KEYS.user),
         getStoredValue(STORAGE_KEYS.memories),
         getStoredValue(STORAGE_KEYS.habits),
         getStoredValue(STORAGE_KEYS.lessons),
         getStoredValue(STORAGE_KEYS.starred),
+        getStoredValue(STORAGE_KEYS.pendingCaptures),
       ]);
 
       if (!active) return;
@@ -148,6 +203,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           // keep empty
         }
       }
+      if (rawPending) {
+        try {
+          setPendingCaptures(JSON.parse(rawPending) as PendingCapture[]);
+        } catch {
+          // keep empty
+        }
+      }
       setHydrated(true);
     })();
     return () => {
@@ -163,6 +225,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setMemories(list);
       setIsOffline(false);
       await setStoredValue(STORAGE_KEYS.memories, JSON.stringify(list));
+
+      // Best-effort sync for habits & lessons using explicit YYYY-MM-DD local dates
+      const todayStr = formatLocalDate();
+      const weekDates = getCurrentWeekDates();
+      const [remoteHabits, remoteLessons] = await Promise.all([
+        api.listHabits().catch(() => null),
+        api.listLessons().catch(() => null),
+      ]);
+      if (remoteHabits && remoteHabits.length > 0) {
+        const mappedHabits = remoteHabits.map((h) => mapHabitDto(h, todayStr));
+        setHabits(mappedHabits);
+        void setStoredValue(STORAGE_KEYS.habits, JSON.stringify(mappedHabits));
+      }
+      if (remoteLessons && remoteLessons.length > 0) {
+        const mappedLessons = remoteLessons.map((l) => mapLessonDto(l, weekDates));
+        setLessons(mappedLessons);
+        void setStoredValue(STORAGE_KEYS.lessons, JSON.stringify(mappedLessons));
+      }
+
       setMemoriesLoading(false);
       return true;
     } catch (err) {
@@ -261,7 +342,57 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const queuePendingCapture = useCallback((payload: MemoryCreatePayload, lastError: string) => {
+    setPendingCaptures((prev) => {
+      const next: PendingCapture[] = [
+        {
+          id: `pend_${Date.now()}`,
+          payload,
+          createdAt: new Date().toISOString(),
+          lastError,
+        },
+        ...prev,
+      ];
+      void setStoredValue(STORAGE_KEYS.pendingCaptures, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  const discardPendingCapture = useCallback((id: string) => {
+    setPendingCaptures((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      void setStoredValue(STORAGE_KEYS.pendingCaptures, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  const retryPendingCaptures = useCallback(async (): Promise<number> => {
+    let flushed = 0;
+    const remaining: PendingCapture[] = [];
+    for (const item of pendingCaptures) {
+      try {
+        const created = await api.createMemory(item.payload);
+        flushed += 1;
+        setMemories((prev) => {
+          const next = [created, ...prev];
+          void setStoredValue(STORAGE_KEYS.memories, JSON.stringify(next));
+          return next;
+        });
+      } catch (err) {
+        remaining.push({
+          ...item,
+          lastError: err instanceof ApiError ? err.message : 'Retry failed.',
+        });
+      }
+    }
+    setPendingCaptures(remaining);
+    await setStoredValue(STORAGE_KEYS.pendingCaptures, JSON.stringify(remaining));
+    if (flushed > 0) setIsOffline(false);
+    return flushed;
+  }, [pendingCaptures]);
+
   const toggleHabit = useCallback((id: string) => {
+    const todayStr = formatLocalDate();
     setHabits((prev) => {
       const next = prev.map((h) => {
         if (h.id !== id) return h;
@@ -275,23 +406,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       void setStoredValue(STORAGE_KEYS.habits, JSON.stringify(next));
       return next;
     });
+    void api.toggleHabit(id, todayStr).catch(() => undefined);
   }, []);
 
   const addHabit = useCallback((title: string) => {
     const trimmed = title.trim();
     if (!trimmed) return;
+    const tempId = `hab_${Date.now()}`;
     setHabits((prev) => {
       const next: HabitItem[] = [
         ...prev,
-        { id: `hab_${Date.now()}`, title: trimmed, completedToday: false, streak: 0 },
+        { id: tempId, title: trimmed, completedToday: false, streak: 0 },
       ];
       void setStoredValue(STORAGE_KEYS.habits, JSON.stringify(next));
       return next;
     });
+    void api
+      .createHabit(trimmed)
+      .then((created) => {
+        setHabits((prev) => {
+          const next = prev.map((h) =>
+            h.id === tempId ? mapHabitDto(created, formatLocalDate()) : h
+          );
+          void setStoredValue(STORAGE_KEYS.habits, JSON.stringify(next));
+          return next;
+        });
+      })
+      .catch(() => undefined);
   }, []);
 
   const toggleLessonDay = useCallback((activityId: string, dayIndex: number) => {
     if (dayIndex !== getTodayLessonIndex()) return;
+    const todayStr = formatLocalDate();
     setLessons((prev) => {
       const next = prev.map((act) => {
         if (act.id !== activityId) return act;
@@ -302,16 +448,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       void setStoredValue(STORAGE_KEYS.lessons, JSON.stringify(next));
       return next;
     });
+    void api.toggleLesson(activityId, todayStr).catch(() => undefined);
   }, []);
 
   const addLessonActivity = useCallback((title: string) => {
     const trimmed = title.trim();
     if (!trimmed) return;
+    const tempId = `les_${Date.now()}`;
     setLessons((prev) => {
       const next: LessonActivity[] = [
         ...prev,
         {
-          id: `les_${Date.now()}`,
+          id: tempId,
           title: trimmed,
           days: [false, false, false, false, false, false, false],
           streak: 0,
@@ -320,6 +468,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       void setStoredValue(STORAGE_KEYS.lessons, JSON.stringify(next));
       return next;
     });
+    void api
+      .createLesson(trimmed)
+      .then((created) => {
+        setLessons((prev) => {
+          const next = prev.map((l) =>
+            l.id === tempId ? mapLessonDto(created, getCurrentWeekDates()) : l
+          );
+          void setStoredValue(STORAGE_KEYS.lessons, JSON.stringify(next));
+          return next;
+        });
+      })
+      .catch(() => undefined);
   }, []);
 
   const setOfflineBypass = useCallback((bypass: boolean) => {
@@ -336,6 +496,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         memoriesLoading,
         memoriesError,
         starredIds,
+        pendingCaptures,
         habits,
         lessons,
         signIn,
@@ -343,6 +504,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         signOut,
         refreshMemories,
         addMemory,
+        queuePendingCapture,
+        retryPendingCaptures,
+        discardPendingCapture,
         editMemory,
         removeMemory,
         toggleStar,

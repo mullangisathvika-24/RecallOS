@@ -27,14 +27,15 @@ import {
 import { useApp } from '@/context/AppContext';
 import { theme } from '@/theme';
 
-type FilterKind = 'all' | 'note' | 'voice' | 'link' | 'starred';
+type FilterKind = 'all' | 'note' | 'voice' | 'pending_embed' | 'starred' | 'link';
 
 const FILTERS: { key: FilterKind; label: string; bg: string; fg: string }[] = [
   { key: 'all', label: 'All', bg: theme.colors.surfaceCard, fg: theme.colors.inkPrimary },
-  { key: 'note', label: 'Notes', bg: theme.colors.tagNote, fg: theme.colors.onTagNote },
-  { key: 'voice', label: 'Audio', bg: theme.colors.tagVoice, fg: theme.colors.onTagVoice },
-  { key: 'link', label: 'Clips', bg: theme.colors.tagClip, fg: theme.colors.onTagClip },
+  { key: 'note', label: 'Text', bg: theme.colors.tagNote, fg: theme.colors.onTagNote },
+  { key: 'voice', label: 'Voice', bg: theme.colors.tagVoice, fg: theme.colors.onTagVoice },
+  { key: 'pending_embed', label: 'Pending embed', bg: theme.colors.amberTint, fg: theme.colors.onAmberTint },
   { key: 'starred', label: 'Starred', bg: theme.colors.amberTint, fg: theme.colors.onAmberTint },
+  { key: 'link', label: 'Clips', bg: theme.colors.tagClip, fg: theme.colors.onTagClip },
 ];
 
 function splitTitleAndBody(content: string): { title: string; body: string } {
@@ -72,6 +73,12 @@ export default function MemoryFeedScreen() {
   const filteredMemories = useMemo(() => {
     if (filter === 'all') return memories;
     if (filter === 'starred') return memories.filter((m) => starredIds.includes(m.id));
+    if (filter === 'pending_embed') {
+      return memories.filter((m) => {
+        const status = m.metadata?.embedding_status;
+        return status === 'pending' || status === 'deferred';
+      });
+    }
     return memories.filter((m) => m.source === filter);
   }, [memories, filter, starredIds]);
 

@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router';
-import { X } from 'lucide-react-native';
+import { Mic, RotateCcw, Square, Trash2, X } from 'lucide-react-native';
 import { useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -16,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError, MemorySource } from '@/api';
 import { IconButton, PrimaryButton } from '@/components/ui';
 import { useApp } from '@/context/AppContext';
+import { formatVoiceDuration, useVoiceRecorder } from '@/hooks/useVoiceRecorder';
 import { theme } from '@/theme';
 
 type UiSource = 'note' | 'voice';
@@ -35,15 +37,42 @@ const SUGGESTED_TAGS = ['sqlite', 'systems', 'local-first'];
 
 export default function QuickCaptureScreen() {
   const router = useRouter();
-  const { addMemory } = useApp();
+  const { addMemory, pendingCaptures, queuePendingCapture, retryPendingCaptures } = useApp();
+  const voice = useVoiceRecorder();
 
   const [content, setContent] = useState('');
   const [source, setSource] = useState<UiSource>('note');
   const [selectedTags, setSelectedTags] = useState<string[]>(['systems']);
   const [addingTag, setAddingTag] = useState(false);
   const [customTag, setCustomTag] = useState('');
+  const [retryingQueue, setRetryingQueue] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const handleToggleRecording = async () => {
+    setError(null);
+    voice.clearError();
+    if (voice.isRecording) {
+      const transcript = await voice.stopAndTranscribe();
+      if (transcript) {
+        setContent((prev) => (prev.trim() ? `${prev.trim()}\n${transcript}` : transcript));
+      }
+      return;
+    }
+    await voice.startRecording();
+  };
+
+  const handleDiscardVoice = () => {
+    voice.discardRecording();
+    setContent('');
+    setError(null);
+  };
+
+  const handleRetryQueue = async () => {
+    setRetryingQueue(true);
+    await retryPendingCaptures();
+    setRetryingQueue(false);
+  };
 
   const toggleTag = (tag: string) => {
     setSelectedTags((prev) =>
@@ -68,16 +97,23 @@ export default function QuickCaptureScreen() {
     }
     setError(null);
     setSaving(true);
+    const payload = {
+      content: trimmed,
+      source: SOURCE_OPTIONS.find((s) => s.key === source)?.apiSource ?? 'note',
+      tags: selectedTags,
+    };
     try {
-      const apiSource = SOURCE_OPTIONS.find((s) => s.key === source)?.apiSource ?? 'note';
-      await addMemory({
-        content: trimmed,
-        source: apiSource,
-        tags: selectedTags,
-      });
+      await addMemory(payload);
+      voice.discardRecording();
       router.back();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to save memory.');
+      const msg = err instanceof ApiError ? err.message : 'Failed to save memory.';
+      if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) {
+        queuePendingCapture(payload, msg);
+        setError(`${msg} Saved to local retry queue.`);
+      } else {
+        setError(msg);
+      }
     } finally {
       setSaving(false);
     }
@@ -100,6 +136,94 @@ export default function QuickCaptureScreen() {
           </View>
 
           <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+            {pendingCaptures.length > 0 ? (
+              <View style={styles.retryQueueBanner}>
+                <View style={styles.retryBadge}>
+                  <Text style={styles.retryBadgeText}>
+                    {pendingCaptures.length} pending
+                  </Text>
+                </View>
+                <Text style={styles.retryQueueText} numberOfLines={1}>
+                  Queued locally for retry
+                </Text>
+                <Pressable
+                  onPress={() => void handleRetryQueue()}
+                  disabled={retryingQueue}
+                  accessibilityRole="button"
+                  style={styles.retryQueueButton}
+                >
+                  <Text style={styles.retryQueueButtonText}>
+                    {retryingQueue ? 'Retrying...' : 'Retry'}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            {source === 'voice' ? (
+              <View style={styles.voicePanel}>
+                <View style={styles.voiceTopRow}>
+                  <View style={styles.voiceStatusGroup}>
+                    <Text style={styles.fieldLabel}>Voice recorder</Text>
+                    <Text style={styles.voiceStatusText}>
+                      {voice.phase === 'transcribing'
+                        ? 'Transcribing audio...'
+                        : voice.isRecording
+                          ? `Recording ${formatVoiceDuration(voice.durationMillis)}`
+                          : voice.phase === 'recorded'
+                            ? 'Transcript ready. Edit below or re-record.'
+                            : 'Tap record, then edit the transcript below.'}
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => void handleToggleRecording()}
+                    disabled={voice.phase === 'transcribing'}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      voice.isRecording ? 'Stop recording' : 'Record voice note'
+                    }
+                    style={({ pressed }) => [
+                      styles.recordButton,
+                      voice.isRecording && styles.recordButtonActive,
+                      pressed && styles.pressed,
+                      voice.phase === 'transcribing' && styles.disabledButton,
+                    ]}
+                  >
+                    {voice.phase === 'transcribing' ? (
+                      <ActivityIndicator size="small" color={theme.colors.onForestGreen} />
+                    ) : voice.isRecording ? (
+                      <>
+                        <Square size={15} color={theme.colors.onErrorContainer} fill={theme.colors.onErrorContainer} />
+                        <Text style={styles.recordButtonTextActive}>Stop</Text>
+                      </>
+                    ) : voice.phase === 'recorded' ? (
+                      <>
+                        <RotateCcw size={15} color={theme.colors.onForestGreen} strokeWidth={2} />
+                        <Text style={styles.recordButtonText}>Re-record</Text>
+                      </>
+                    ) : (
+                      <>
+                        <Mic size={16} color={theme.colors.onForestGreen} strokeWidth={2} />
+                        <Text style={styles.recordButtonText}>Record</Text>
+                      </>
+                    )}
+                  </Pressable>
+                </View>
+
+                {voice.phase === 'recorded' && !voice.isRecording ? (
+                  <View style={styles.voiceActionsRow}>
+                    <Pressable
+                      onPress={handleDiscardVoice}
+                      accessibilityRole="button"
+                      style={styles.discardButton}
+                    >
+                      <Trash2 size={14} color={theme.colors.inkSecondary} strokeWidth={1.75} />
+                      <Text style={styles.discardButtonText}>Discard</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+
             <View style={styles.fieldGroup}>
               <Text style={styles.fieldLabel}>Memory note</Text>
               <TextInput
@@ -107,7 +231,7 @@ export default function QuickCaptureScreen() {
                 onChangeText={setContent}
                 placeholder={
                   source === 'voice'
-                    ? 'Type or paste a voice note...'
+                    ? 'Record audio above or type your voice note...'
                     : 'Write or paste a memory...'
                 }
                 placeholderTextColor={theme.colors.inkSecondary}
@@ -116,11 +240,6 @@ export default function QuickCaptureScreen() {
                 textAlignVertical="top"
                 style={styles.textarea}
               />
-              {source === 'voice' ? (
-                <Text style={styles.helperText}>
-                  Audio recording is not enabled yet. Save typed voice notes here.
-                </Text>
-              ) : null}
             </View>
 
             <View style={styles.fieldGroup}>
@@ -201,9 +320,9 @@ export default function QuickCaptureScreen() {
               </View>
             </View>
 
-            {error ? (
+            {error || voice.error ? (
               <View accessibilityRole="alert" style={styles.errorBanner}>
-                <Text style={styles.errorText}>{error}</Text>
+                <Text style={styles.errorText}>{error ?? voice.error}</Text>
               </View>
             ) : null}
           </ScrollView>
@@ -266,9 +385,115 @@ const styles = StyleSheet.create({
     ...theme.typography.labelSm,
     color: theme.colors.inkPrimary,
   },
-  helperText: {
-    ...theme.typography.bodySm,
+  voicePanel: {
+    backgroundColor: theme.colors.surfacePanel,
+    borderWidth: 1,
+    borderColor: theme.colors.hairline,
+    borderRadius: theme.radius.default,
+    padding: theme.spacing.md,
+    gap: theme.spacing.sm,
+  },
+  voiceTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing.md,
+  },
+  voiceActionsRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.hairline,
+    paddingTop: theme.spacing.xs,
+  },
+  discardButton: {
+    minHeight: 36,
+    paddingHorizontal: theme.spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+  },
+  discardButtonText: {
+    ...theme.typography.labelSm,
     color: theme.colors.inkSecondary,
+  },
+  retryQueueBanner: {
+    backgroundColor: theme.colors.amberTint,
+    borderWidth: 1,
+    borderColor: theme.colors.amberAccent,
+    borderRadius: theme.radius.sm,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
+  retryBadge: {
+    backgroundColor: theme.colors.surfaceCard,
+    borderRadius: theme.radius.xs,
+    paddingHorizontal: theme.spacing.xs,
+    paddingVertical: 2,
+  },
+  retryBadgeText: {
+    ...theme.typography.monoSm,
+    color: theme.colors.onAmberTint,
+  },
+  retryQueueText: {
+    ...theme.typography.bodySm,
+    color: theme.colors.onAmberTint,
+    flex: 1,
+  },
+  retryQueueButton: {
+    minHeight: 36,
+    paddingHorizontal: theme.spacing.sm,
+    justifyContent: 'center',
+  },
+  retryQueueButtonText: {
+    ...theme.typography.labelSm,
+    color: theme.colors.forestGreen,
+    textDecorationLine: 'underline',
+  },
+  voiceStatusGroup: {
+    flex: 1,
+    gap: theme.spacing.xs,
+  },
+  voiceStatusText: {
+    ...theme.typography.monoSm,
+    color: theme.colors.inkSecondary,
+  },
+  recordButton: {
+    minHeight: theme.spacing.touchMin,
+    paddingHorizontal: theme.spacing.md,
+    borderRadius: theme.radius.default,
+    backgroundColor: theme.colors.forestGreen,
+    borderBottomWidth: 2,
+    borderBottomColor: theme.colors.onForestTint,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.xs,
+  },
+  recordButtonActive: {
+    backgroundColor: theme.colors.errorContainer,
+    borderWidth: 1,
+    borderColor: theme.colors.errorBorder,
+    borderBottomWidth: 2,
+    borderBottomColor: theme.colors.errorBorder,
+  },
+  recordButtonText: {
+    ...theme.typography.labelLg,
+    color: theme.colors.onForestGreen,
+  },
+  recordButtonTextActive: {
+    ...theme.typography.labelLg,
+    color: theme.colors.onErrorContainer,
+  },
+  pressed: {
+    transform: [{ scale: 0.98 }],
+    opacity: 0.94,
+  },
+  disabledButton: {
+    opacity: 0.6,
   },
   textarea: {
     minHeight: 128,

@@ -7,6 +7,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { OfflineBanner } from '@/components/OfflineBanner';
 import { AppProvider } from '@/context/AppContext';
 import { theme } from '@/theme';
 
@@ -32,29 +34,32 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <AppProvider>
-        <StatusBar style="dark" />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: theme.colors.canvas },
-          }}
-        >
-          <Stack.Screen name="index" />
-          <Stack.Screen name="loading" />
-          <Stack.Screen name="offline" />
-          <Stack.Screen name="login" />
-          <Stack.Screen name="signup" />
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen
-            name="capture"
-            options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
-          />
-          <Stack.Screen name="memory/[id]" />
-          <Stack.Screen name="search" />
-          <Stack.Screen name="account" />
-        </Stack>
-      </AppProvider>
+      <ErrorBoundary>
+        <AppProvider>
+          <StatusBar style="dark" />
+          <OfflineBanner />
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: theme.colors.canvas },
+            }}
+          >
+            <Stack.Screen name="index" />
+            <Stack.Screen name="loading" />
+            <Stack.Screen name="offline" />
+            <Stack.Screen name="login" />
+            <Stack.Screen name="signup" />
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen
+              name="capture"
+              options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+            />
+            <Stack.Screen name="memory/[id]" />
+            <Stack.Screen name="search" />
+            <Stack.Screen name="account" />
+          </Stack>
+        </AppProvider>
+      </ErrorBoundary>
     </SafeAreaProvider>
   );
 }

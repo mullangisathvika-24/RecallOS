@@ -1,6 +1,10 @@
+from datetime import datetime, timezone
+from pathlib import PurePath
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,7 +24,12 @@ from app.schemas import (
     PackedContext,
 )
 from app.services.context import pack_context as build_packed_context
-from app.services.embeddings import EmbeddingError, embed_text
+from app.services.embeddings import (
+    EmbeddingError,
+    embed_text,
+    generate_grounded_answer,
+    transcribe_audio,
+)
 from app.services.graph import find_related_memories
 from app.services.ingestion import normalize_tags, sanitize_metadata
 from app.services.pipeline import process_memory_ingestion
@@ -52,6 +61,103 @@ class MemorySearchRequest(MemorySearchQuery):
 class MemorySearchResponse(BaseModel):
     results: list[MemorySearchResult]
     packed_context: PackedContext | None = None
+
+
+class MemoryAskRequest(MemorySearchQuery):
+    query: str = Field(..., min_length=1, description="Question to answer from memories")
+    mode: MatchType = Field(
+        default=MatchType.HYBRID,
+        description="Retrieval mode: semantic, lexical, or hybrid",
+    )
+
+
+class MemoryAskResponse(BaseModel):
+    answer: str
+    sources: list[MemorySearchResult]
+
+
+class MemoryTranscribeResponse(BaseModel):
+    text: str
+
+
+MAX_AUDIO_BYTES = 15 * 1024 * 1024
+_AUDIO_EXT_MIME = {
+    ".m4a": "audio/mp4",
+    ".mp4": "audio/mp4",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".webm": "audio/webm",
+    ".ogg": "audio/ogg",
+    ".aac": "audio/aac",
+}
+
+
+def _resolve_audio_mime_type(file: UploadFile) -> str:
+    raw_type = (file.content_type or "").split(";")[0].strip().lower()
+    if raw_type.startswith("audio/"):
+        return raw_type
+    if raw_type in ("", "application/octet-stream") and file.filename:
+        ext = PurePath(file.filename).suffix.lower()
+        if ext in _AUDIO_EXT_MIME:
+            return _AUDIO_EXT_MIME[ext]
+    raise HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        detail="Unsupported audio content type",
+    )
+
+
+async def _execute_search(
+    db: AsyncSession,
+    *,
+    query: str,
+    mode: MatchType,
+    limit: int,
+    source: MemorySource | None,
+    tags: list[str] | None,
+    min_similarity: float | None,
+    owner_id: str | None,
+) -> list[MemorySearchResult]:
+    query_embedding: list[float] | None = None
+
+    if mode in (MatchType.SEMANTIC, MatchType.HYBRID) and query:
+        try:
+            query_embedding = await embed_text(query)
+        except EmbeddingError as exc:
+            if mode == MatchType.SEMANTIC:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=str(exc),
+                ) from exc
+
+    if mode == MatchType.SEMANTIC:
+        return await search_semantic(
+            db,
+            query_embedding,
+            limit=limit,
+            source=source,
+            tags=tags,
+            min_similarity=min_similarity,
+            owner_id=owner_id,
+        )
+    if mode == MatchType.LEXICAL:
+        return await search_lexical(
+            db,
+            query,
+            limit=limit,
+            source=source,
+            tags=tags,
+            owner_id=owner_id,
+        )
+    return await search_hybrid(
+        db,
+        query,
+        query_embedding=query_embedding,
+        limit=limit,
+        source=source,
+        tags=tags,
+        min_similarity=min_similarity,
+        owner_id=owner_id,
+    )
 
 
 async def _get_memory_or_404(
@@ -139,51 +245,148 @@ async def search_memories(
     owner_id: str | None = Depends(get_optional_owner_id),
     db: AsyncSession = Depends(get_db),
 ) -> MemorySearchResponse:
-    query_embedding: list[float] | None = None
-
-    if payload.mode in (MatchType.SEMANTIC, MatchType.HYBRID) and payload.query:
-        try:
-            query_embedding = await embed_text(payload.query)
-        except EmbeddingError as exc:
-            if payload.mode == MatchType.SEMANTIC:
-                raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail=str(exc),
-                ) from exc
-
-    if payload.mode == MatchType.SEMANTIC:
-        results = await search_semantic(
-            db,
-            query_embedding,
-            limit=payload.limit,
-            source=payload.source,
-            tags=payload.tags,
-            min_similarity=payload.min_similarity,
-            owner_id=owner_id,
-        )
-    elif payload.mode == MatchType.LEXICAL:
-        results = await search_lexical(
-            db,
-            payload.query,
-            limit=payload.limit,
-            source=payload.source,
-            tags=payload.tags,
-            owner_id=owner_id,
-        )
-    else:
-        results = await search_hybrid(
-            db,
-            payload.query,
-            query_embedding=query_embedding,
-            limit=payload.limit,
-            source=payload.source,
-            tags=payload.tags,
-            min_similarity=payload.min_similarity,
-            owner_id=owner_id,
-        )
-
+    results = await _execute_search(
+        db,
+        query=payload.query,
+        mode=payload.mode,
+        limit=payload.limit,
+        source=payload.source,
+        tags=payload.tags,
+        min_similarity=payload.min_similarity,
+        owner_id=owner_id,
+    )
     packed = build_packed_context(results) if payload.pack_context else None
     return MemorySearchResponse(results=results, packed_context=packed)
+
+
+@router.post(
+    "/ask",
+    response_model=MemoryAskResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Answer a question from retrieved memories",
+)
+async def ask_memories(
+    payload: MemoryAskRequest,
+    owner_id: str | None = Depends(get_optional_owner_id),
+    db: AsyncSession = Depends(get_db),
+) -> MemoryAskResponse:
+    question = payload.query.strip()
+    if not question:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Query must not be empty",
+        )
+
+    results = await _execute_search(
+        db,
+        query=question,
+        mode=payload.mode,
+        limit=payload.limit,
+        source=payload.source,
+        tags=payload.tags,
+        min_similarity=payload.min_similarity,
+        owner_id=owner_id,
+    )
+    packed = build_packed_context(results)
+    if not packed.items or not packed.formatted_text.strip():
+        return MemoryAskResponse(
+            answer="No matching memories were found to answer this question.",
+            sources=[],
+        )
+
+    try:
+        answer = await generate_grounded_answer(question, packed.formatted_text)
+    except EmbeddingError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+
+    return MemoryAskResponse(answer=answer, sources=results)
+
+
+@router.post(
+    "/transcribe",
+    response_model=MemoryTranscribeResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Transcribe an audio recording",
+)
+async def transcribe_memory_audio(
+    file: UploadFile = File(...),
+    _owner_id: str | None = Depends(get_optional_owner_id),
+) -> MemoryTranscribeResponse:
+    mime_type = _resolve_audio_mime_type(file)
+    audio_bytes = await file.read()
+    if not audio_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Audio file must not be empty",
+        )
+    if len(audio_bytes) > MAX_AUDIO_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Audio file exceeds 15 MB limit",
+        )
+
+    try:
+        text = await transcribe_audio(audio_bytes, mime_type)
+    except EmbeddingError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+
+    return MemoryTranscribeResponse(text=text)
+
+
+@router.get(
+    "/export",
+    status_code=status.HTTP_200_OK,
+    summary="Export owner-scoped memories as JSON or Markdown",
+)
+async def export_memories(
+    format: Literal["json", "markdown"] = Query(default="json"),
+    source: MemorySource | None = Query(default=None),
+    limit: int = Query(default=200, ge=1, le=1000),
+    owner_id: str | None = Depends(get_optional_owner_id),
+    db: AsyncSession = Depends(get_db),
+):
+    conditions = _build_filter_conditions(source, None, owner_id=owner_id)
+    stmt = (
+        select(Memory)
+        .where(*conditions)
+        .order_by(Memory.created_at.desc())
+        .limit(limit)
+    )
+    memories = (await db.execute(stmt)).scalars().all()
+    items = [MemoryResponse.model_validate(m) for m in memories]
+
+    if format == "markdown":
+        lines = ["# RecallOS Memory Export", ""]
+        for item in items:
+            stamp = item.created_at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+            tags = " ".join(f"#{t}" for t in item.tags)
+            lines.append(f"## {stamp} ({item.source.value})")
+            if tags:
+                lines.append(tags)
+            lines.append("")
+            lines.append(item.content)
+            lines.append("")
+        return PlainTextResponse(
+            content="\n".join(lines),
+            media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="recallos-memories.md"'},
+        )
+
+    payload = {
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "count": len(items),
+        "items": [item.model_dump(mode="json") for item in items],
+    }
+    return JSONResponse(
+        content=payload,
+        headers={"Content-Disposition": 'attachment; filename="recallos-memories.json"'},
+    )
 
 
 @router.get(

@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import os
 from typing import Any
 
@@ -9,6 +10,7 @@ load_dotenv()
 
 EMBEDDING_DIMENSIONS = 768
 DEFAULT_EMBEDDING_MODEL = os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001")
+DEFAULT_CHAT_MODEL = os.getenv("GEMINI_CHAT_MODEL", "gemini-2.5-flash")
 _GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 _TRANSIENT_STATUS_CODES = {429, 500, 502, 503, 504}
 
@@ -149,3 +151,114 @@ async def embed_batch(
     if not isinstance(embeddings, list) or len(embeddings) != len(cleaned_texts):
         raise EmbeddingRequestError("Gemini API batch response count mismatch")
     return [_extract_vector(entry) for entry in embeddings]
+
+
+async def generate_grounded_answer(
+    query: str,
+    packed_context_text: str,
+    *,
+    api_key: str | None = None,
+    model: str | None = None,
+    timeout: float = 20.0,
+) -> str:
+    """Generate a concise answer grounded strictly in the retrieved packed_context."""
+    key = _resolve_api_key(api_key)
+    model_name = (model or DEFAULT_CHAT_MODEL).strip()
+    url = f"{_GEMINI_API_BASE}/{model_name}:generateContent"
+    payload = {
+        "systemInstruction": {
+            "parts": [
+                {
+                    "text": (
+                        "You are RecallOS, a personal memory assistant. "
+                        "Answer the user's question ONLY using the retrieved memories provided below. "
+                        "Pay close attention to dates, timestamps, and details about when or how a bug was fixed or a concept was learned. "
+                        "Cite supporting memories inline like [1] or [2] when relevant. "
+                        "If the retrieved memories do not contain enough information to answer, say so clearly without guessing. "
+                        "Keep the answer concise and in plain sentences without em dashes."
+                    )
+                }
+            ]
+        },
+        "contents": [
+            {
+                "role": "user",
+                "parts": [
+                    {
+                        "text": f"Retrieved memories:\n{packed_context_text}\n\nQuestion: {query}"
+                    }
+                ],
+            }
+        ],
+        "generationConfig": {"temperature": 0.2},
+    }
+    data = await _post_with_retries(url, api_key=key, payload=payload, timeout=timeout)
+    candidates = data.get("candidates")
+    if not isinstance(candidates, list) or not candidates:
+        raise EmbeddingRequestError("Gemini API response missing candidates")
+
+    parts = candidates[0].get("content", {}).get("parts", [])
+    text_chunks = [
+        str(part.get("text", "")).strip()
+        for part in parts
+        if isinstance(part, dict) and part.get("text")
+    ]
+    answer = "\n".join(chunk for chunk in text_chunks if chunk).strip()
+    if not answer:
+        raise EmbeddingRequestError("Gemini API returned an empty answer")
+    return answer
+
+
+async def transcribe_audio(
+    audio_bytes: bytes,
+    mime_type: str,
+    *,
+    api_key: str | None = None,
+    model: str | None = None,
+    timeout: float = 30.0,
+) -> str:
+    """Transcribe spoken audio bytes into plain text using Gemini."""
+    if not audio_bytes:
+        raise EmptyTextError("Cannot transcribe empty audio")
+
+    key = _resolve_api_key(api_key)
+    model_name = (model or DEFAULT_CHAT_MODEL).strip()
+    url = f"{_GEMINI_API_BASE}/{model_name}:generateContent"
+    encoded_audio = base64.b64encode(audio_bytes).decode("ascii")
+    payload = {
+        "contents": [
+            {
+                "role": "user",
+                "parts": [
+                    {
+                        "text": (
+                            "Transcribe the spoken audio accurately into plain text. "
+                            "Return only the transcript without extra commentary."
+                        )
+                    },
+                    {
+                        "inlineData": {
+                            "mimeType": mime_type,
+                            "data": encoded_audio,
+                        }
+                    },
+                ],
+            }
+        ],
+        "generationConfig": {"temperature": 0.0},
+    }
+    data = await _post_with_retries(url, api_key=key, payload=payload, timeout=timeout)
+    candidates = data.get("candidates")
+    if not isinstance(candidates, list) or not candidates:
+        raise EmbeddingRequestError("Gemini API response missing candidates")
+
+    parts = candidates[0].get("content", {}).get("parts", [])
+    text_chunks = [
+        str(part.get("text", "")).strip()
+        for part in parts
+        if isinstance(part, dict) and part.get("text")
+    ]
+    transcript = " ".join(chunk for chunk in text_chunks if chunk).strip()
+    if not transcript:
+        raise EmbeddingRequestError("Gemini API returned an empty transcript")
+    return transcript

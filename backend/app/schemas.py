@@ -1,9 +1,12 @@
+import re
 from datetime import datetime
 from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+_LOCAL_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 class MemorySource(StrEnum):
@@ -133,3 +136,74 @@ class PackedContext(BaseModel):
     formatted_text: str = ""
     total_chars: int = 0
     truncated: bool = False
+
+
+def _validate_local_date(value: str) -> str:
+    cleaned = value.strip()
+    if not _LOCAL_DATE_RE.match(cleaned):
+        raise ValueError("local_date must be formatted as YYYY-MM-DD")
+    datetime.strptime(cleaned, "%Y-%m-%d")
+    return cleaned
+
+
+class HabitCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+
+    @field_validator("title")
+    @classmethod
+    def title_must_not_be_blank(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("title must not be blank")
+        return stripped
+
+
+class HabitToggleRequest(BaseModel):
+    local_date: str = Field(..., description="Local calendar date in YYYY-MM-DD format")
+
+    @field_validator("local_date")
+    @classmethod
+    def check_local_date(cls, value: str) -> str:
+        return _validate_local_date(value)
+
+
+class HabitResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    title: str
+    streak: int
+    last_completed_date: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class LessonCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+
+    @field_validator("title")
+    @classmethod
+    def title_must_not_be_blank(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("title must not be blank")
+        return stripped
+
+
+class LessonToggleRequest(BaseModel):
+    local_date: str = Field(..., description="Local calendar date in YYYY-MM-DD format")
+
+    @field_validator("local_date")
+    @classmethod
+    def check_local_date(cls, value: str) -> str:
+        return _validate_local_date(value)
+
+
+class LessonResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    title: str
+    completed_dates: list[str] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
