@@ -1,0 +1,173 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RecallOS — Sign Up</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'forest-green': '#1C3F30',
+        'on-forest-green': '#FFFFFF',
+        'forest-tint': '#E6ECE8',
+        'on-forest-tint': '#13291F',
+        'amber-accent': '#C7622B',
+        'on-amber-accent': '#151515',
+        'amber-tint': '#F6EEE2',
+        'on-amber-tint': '#7A3B17',
+        'tag-note': '#E6ECE8',
+        'on-tag-note': '#1C3F30',
+        'tag-clip': '#F6EEE2',
+        'on-tag-clip': '#7A3B17',
+        'tag-voice': '#EAEBF2',
+        'on-tag-voice': '#2F354D',
+        'canvas': '#F7F4EC',
+        'on-canvas': '#151515',
+        'surface-card': '#FFFFFF',
+        'on-surface-card': '#151515',
+        'surface-panel': '#EFECE4',
+        'on-surface-panel': '#151515',
+        'ink-primary': '#151515',
+        'ink-secondary': '#52504B',
+        'ink-muted': '#8C8880',
+        'hairline': '#DCD6CC',
+        'outline': '#8C8880',
+        'error': '#9B2222',
+        'on-error': '#FFFFFF',
+        'error-container': '#FDF2F2',
+        'on-error-container': '#9B2222',
+        'error-border': '#F1D4D4',
+        'warning': '#8C421B',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#F6EEE2',
+        'on-warning-container': '#5C2A0F',
+        'light-primary': '#1C3F30',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#E6ECE8',
+        'light-on-primary-container': '#13291F',
+        'light-secondary': '#52504B',
+        'light-on-secondary': '#FFFFFF',
+        'light-surface': '#F7F4EC',
+        'light-on-surface': '#151515',
+        'light-surface-variant': '#EFECE4',
+        'light-on-surface-variant': '#52504B',
+        'light-outline': '#8C8880',
+        'light-outline-variant': '#DCD6CC',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'page-margin': '16px',
+        'touch-min': '44px',
+      },
+      fontFamily: {
+        'headline': ['"Buenard"', 'sans-serif'],
+        'title': ['"PT Sans"', 'sans-serif'],
+        'body': ['"PT Sans"', 'sans-serif'],
+        'label': ['"PT Sans"', 'sans-serif'],
+        'mono': ['"PT Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '700' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '700' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '140ms',
+        'sheet-enter': '240ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'sheet-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.22, 1, 0.36, 1)',
+        'sheet-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Buenard:wght@700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=PT+Sans:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=PT+Mono&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-canvas text-ink-primary antialiased">
+  <main class="min-h-[884px] w-full max-w-[390px] mx-auto bg-canvas flex flex-col justify-between px-page-margin py-gutter-xl" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <header class="flex flex-col gap-gutter-xs pt-gutter-sm pb-gutter-md border-b border-hairline">
+      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-ink-secondary">RecallOS</span>
+      <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-ink-primary">Create account</h1>
+    </header>
+
+    <section class="flex flex-col gap-gutter-md py-gutter-md">
+      <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-gutter-xs">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-ink-primary">Name</span>
+        <input type="text" placeholder="Mira Kapoor" class="min-h-touch-min w-full px-gutter-md py-gutter-sm bg-surface-card border border-hairline hover:border-ink-secondary shadow-[0_2px_3px_rgba(21,21,21,0.04),0_1px_0_#DCD6CC] rounded font-body text-body-md text-ink-primary placeholder:text-ink-secondary focus:border-forest-green focus:ring-0 transition-colors duration-state-change" fdprocessedid="9byyb9">
+      </label>
+
+      <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="email" class="flex flex-col gap-gutter-xs">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-ink-primary">Email</span>
+        <input type="email" placeholder="mira@recallos.local" class="min-h-touch-min w-full px-gutter-md py-gutter-sm bg-surface-card border border-hairline hover:border-ink-secondary shadow-[0_2px_3px_rgba(21,21,21,0.04),0_1px_0_#DCD6CC] rounded font-body text-body-md text-ink-primary placeholder:text-ink-secondary focus:border-forest-green focus:ring-0 transition-colors duration-state-change" fdprocessedid="ytdpe">
+      </label>
+
+      <div class="flex flex-col gap-gutter-sm">
+        <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="password" class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-ink-primary">Password</span>
+          <input type="password" value="stationery#2026" class="min-h-touch-min w-full px-gutter-md py-gutter-sm bg-surface-card border border-hairline hover:border-ink-secondary shadow-[0_2px_3px_rgba(21,21,21,0.04),0_1px_0_#DCD6CC] rounded font-body text-body-md text-ink-primary placeholder:text-ink-secondary focus:border-forest-green focus:ring-0 transition-colors duration-state-change" fdprocessedid="4sx5gw">
+        </label>
+
+        <div class="bg-surface-panel border border-hairline rounded-sm px-gutter-md py-gutter-sm flex flex-wrap items-center gap-gutter-md" aria-label="Password requirements">
+          <span class="inline-flex items-center gap-gutter-xs font-mono text-mono-sm text-forest-green">
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">check_circle</span>
+            <span data-design-text-token="mono-sm">min 10 chars</span>
+          </span>
+          <span class="inline-flex items-center gap-gutter-xs font-mono text-mono-sm text-forest-green">
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">check_circle</span>
+            <span data-design-text-token="mono-sm">1 number</span>
+          </span>
+          <span class="inline-flex items-center gap-gutter-xs font-mono text-mono-sm text-forest-green">
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">check_circle</span>
+            <span data-design-text-token="mono-sm">1 symbol</span>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <footer class="flex flex-col gap-gutter-sm">
+      <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center min-h-touch-min px-gutter-md py-gutter-sm rounded bg-forest-green hover:bg-on-forest-tint text-on-forest-green font-label text-label-lg shadow-[0_2px_3px_rgba(21,21,21,0.08),0_2px_0_#13291F] active:translate-y-[1px] active:scale-[0.98] transition-all duration-state-change" fdprocessedid="k5qvx6">
+        <span data-design-text-token="label-lg">Create account</span>
+      </button>
+      <div class="flex items-center justify-center min-h-touch-min">
+        <a href="#login" class="font-body text-body-sm text-ink-secondary hover:text-ink-primary transition-colors duration-state-change">
+          <span data-design-text-token="body-sm">Already registered? </span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-forest-green underline">Sign in</span>
+        </a>
+      </div>
+    </footer>
+  </main>
+
+
+<span id="PING_CONTENT_PUSH_NOTIFICATION" style="display: none;"></span><span id="PING_IFRAME_FORM_DETECTION" style="display: none;"></span></body></html>

@@ -1,0 +1,186 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RecallOS — Quick Capture</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'forest-green': '#1C3F30',
+        'on-forest-green': '#FFFFFF',
+        'forest-tint': '#E6ECE8',
+        'on-forest-tint': '#13291F',
+        'amber-accent': '#C7622B',
+        'on-amber-accent': '#151515',
+        'amber-tint': '#F6EEE2',
+        'on-amber-tint': '#7A3B17',
+        'tag-note': '#E6ECE8',
+        'on-tag-note': '#1C3F30',
+        'tag-clip': '#F6EEE2',
+        'on-tag-clip': '#7A3B17',
+        'tag-voice': '#EAEBF2',
+        'on-tag-voice': '#2F354D',
+        'canvas': '#F7F4EC',
+        'on-canvas': '#151515',
+        'surface-card': '#FFFFFF',
+        'on-surface-card': '#151515',
+        'surface-panel': '#EFECE4',
+        'on-surface-panel': '#151515',
+        'ink-primary': '#151515',
+        'ink-secondary': '#52504B',
+        'ink-muted': '#8C8880',
+        'hairline': '#DCD6CC',
+        'outline': '#8C8880',
+        'error': '#9B2222',
+        'on-error': '#FFFFFF',
+        'error-container': '#FDF2F2',
+        'on-error-container': '#9B2222',
+        'error-border': '#F1D4D4',
+        'warning': '#8C421B',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#F6EEE2',
+        'on-warning-container': '#5C2A0F',
+        'light-primary': '#1C3F30',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#E6ECE8',
+        'light-on-primary-container': '#13291F',
+        'light-secondary': '#52504B',
+        'light-on-secondary': '#FFFFFF',
+        'light-surface': '#F7F4EC',
+        'light-on-surface': '#151515',
+        'light-surface-variant': '#EFECE4',
+        'light-on-surface-variant': '#52504B',
+        'light-outline': '#8C8880',
+        'light-outline-variant': '#DCD6CC',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'page-margin': '16px',
+        'touch-min': '44px',
+      },
+      fontFamily: {
+        'headline': ['"Buenard"', 'sans-serif'],
+        'title': ['"PT Sans"', 'sans-serif'],
+        'body': ['"PT Sans"', 'sans-serif'],
+        'label': ['"PT Sans"', 'sans-serif'],
+        'mono': ['"PT Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '700' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '700' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '140ms',
+        'sheet-enter': '240ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'sheet-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.22, 1, 0.36, 1)',
+        'sheet-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Buenard:wght@700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=PT+Sans:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=PT+Mono&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-canvas text-ink-primary antialiased">
+  <main class="min-h-[884px] w-full max-w-[390px] mx-auto bg-surface-panel flex flex-col justify-between relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <header class="px-page-margin pt-gutter-lg pb-gutter-sm min-h-[68px] border-b border-hairline flex items-center justify-between">
+      <span data-design-text-token="headline-md" class="font-headline text-headline-md text-ink-secondary">Feed</span>
+      
+    </header>
+
+    <div class="px-page-margin py-gutter-md flex flex-col gap-gutter-sm">
+      <div class="bg-surface-panel border border-hairline rounded p-gutter-md">
+        
+      </div>
+    </div>
+
+    <section role="dialog" aria-modal="true" aria-label="Quick capture" class="mt-auto bg-surface-card border-t border-hairline shadow-[0_-2px_6px_rgba(21,21,21,0.05)] rounded-t-lg px-page-margin pt-gutter-sm pb-gutter-lg flex flex-col gap-gutter-md">
+      <div class="w-12 h-1.5 bg-hairline rounded-full mx-auto" aria-hidden="true"></div>
+
+      <div class="flex items-start justify-between">
+        <div class="flex flex-col gap-1">
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-ink-secondary tabular-nums">Tue, Dec 24 · 10:45</span>
+          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-ink-primary">Quick capture</h1>
+        </div>
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Close sheet" class="inline-flex items-center justify-center min-w-[44px] min-h-touch-min rounded bg-surface-card text-ink-primary border border-hairline hover:border-ink-secondary shadow-[0_2px_3px_rgba(21,21,21,0.04),0_1px_0_#DCD6CC] active:scale-[0.98] transition-all duration-state-change">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+        </button>
+      </div>
+
+      <label class="flex flex-col gap-gutter-xs">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-ink-secondary">Memory note</span>
+        <textarea rows="5" placeholder="Write or paste a memory..." class="w-full px-gutter-md py-gutter-sm bg-canvas border border-hairline border-l-[3px] border-l-forest-green/45 hover:border-ink-secondary shadow-[inset_0_1px_2px_rgba(21,21,21,0.03)] rounded font-body text-body-md leading-relaxed text-ink-primary placeholder:text-ink-secondary focus:border-forest-green focus:ring-0 transition-colors duration-state-change">WAL mode in SQLite allows concurrent readers during local embedding queue writes without blocking UI queries.</textarea>
+      </label>
+
+      <div class="flex flex-col gap-gutter-xs">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-ink-primary">Source</span>
+        <div class="grid grid-cols-3 bg-surface-panel border border-hairline rounded p-gutter-xs gap-gutter-xs" role="radiogroup" aria-label="Source type">
+          <button type="button" aria-checked="true" role="radio" class="min-h-touch-min rounded-sm bg-tag-note text-on-tag-note border border-forest-green font-mono text-mono-sm active:scale-[0.98] transition-all duration-state-change">
+            <span data-design-text-token="mono-sm">note</span>
+          </button>
+          <button type="button" aria-checked="false" role="radio" class="min-h-touch-min rounded-sm bg-tag-clip text-on-tag-clip hover:brightness-95 font-mono text-mono-sm active:scale-[0.98] transition-all duration-state-change">
+            <span data-design-text-token="mono-sm">clip</span>
+          </button>
+          <button type="button" aria-checked="false" role="radio" class="min-h-touch-min rounded-sm bg-tag-voice text-on-tag-voice hover:brightness-95 font-mono text-mono-sm active:scale-[0.98] transition-all duration-state-change">
+            <span data-design-text-token="mono-sm">voice</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-gutter-xs">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-ink-primary">Tags</span>
+        <div class="flex flex-wrap items-center gap-gutter-sm">
+          <button data-component-id="chip-filter-active" data-component-type="chip" data-component-variant="filter" aria-pressed="true" type="button" class="inline-flex items-center min-h-touch-min px-gutter-md rounded-full border border-forest-green bg-forest-green text-on-forest-green font-mono text-mono-sm active:scale-[0.98] transition-all duration-state-change">
+            <span data-design-text-token="mono-sm">#sqlite</span>
+          </button>
+          <button data-component-id="chip-filter-active" data-component-type="chip" data-component-variant="filter" aria-pressed="true" type="button" class="inline-flex items-center min-h-touch-min px-gutter-md rounded-full border border-forest-green bg-forest-green text-on-forest-green font-mono text-mono-sm active:scale-[0.98] transition-all duration-state-change">
+            <span data-design-text-token="mono-sm">#systems</span>
+          </button>
+          <button data-component-id="chip-filter" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" class="inline-flex items-center min-h-touch-min px-gutter-md rounded-full border border-hairline hover:border-ink-secondary bg-surface-card text-ink-secondary hover:text-ink-primary font-label text-label-sm active:scale-[0.98] transition-all duration-state-change">
+            <span data-design-text-token="label-sm">+ Add tag</span>
+          </button>
+        </div>
+      </div>
+
+      <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center min-h-touch-min px-gutter-md py-gutter-sm rounded bg-forest-green hover:bg-on-forest-tint text-on-forest-green font-label text-label-lg shadow-[0_2px_3px_rgba(21,21,21,0.08),0_2px_0_#13291F] active:translate-y-[1px] active:scale-[0.98] transition-all duration-state-change">
+        <span data-design-text-token="label-lg">Save memory</span>
+      </button>
+    </section>
+  </main>
+
+
+<span id="PING_CONTENT_PUSH_NOTIFICATION" style="display: none;"></span><span id="PING_CONTENT_PUSH_NOTIFICATION" style="display: none;"></span></body></html>
